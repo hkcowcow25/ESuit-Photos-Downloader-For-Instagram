@@ -16,6 +16,8 @@ export interface ModalRequest {
   fetchQuery?: FetchQuery | null;
   /** Album id for resumable downloads. */
   collectionId?: string;
+  /** Alternate tokens that may already hold this album's saved progress. */
+  collectionAliases?: string[];
   /** Folder used by "Gen-Folder" instead of each post's author. */
   folderName?: string;
   /** Show the fetch-quantity controls. */
@@ -27,6 +29,7 @@ export interface DownloaderModalContextValue {
   open: boolean;
   close(): void;
   collectionId?: string;
+  collectionAliases?: string[];
   folderName?: string;
   isDark: boolean;
   fetchQuery: FetchQuery | null;

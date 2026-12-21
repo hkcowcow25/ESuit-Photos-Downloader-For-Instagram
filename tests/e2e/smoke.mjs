@@ -525,7 +525,7 @@ try {
   await page.getByRole("button", { name: "ReDownload", exact: true }).waitFor();
   const fetchCheckpoint = await worker.evaluate(async () =>
     (await chrome.storage.local.get("resumeCursors")).resumeCursors.find(
-      (cursor) => cursor.collectionToken === "999_posts",
+      (cursor) => cursor.collectionToken === "someone_posts",
     ),
   );
   check(
@@ -534,11 +534,44 @@ try {
       fetchCheckpoint?.lastIndex === 0 &&
       (await page.evaluate(() => window.__fileWrites.length)) === 0,
   );
+  check(
+    "stopping offers Resume downloading? without starting over",
+    await page.getByRole("button", { name: "Resume downloading?", exact: true }).isVisible(),
+  );
 
-  await page.getByRole("button", { name: "ReDownload", exact: true }).click();
+  await page.locator("button.ant-modal-close").click();
+  await page.goto("https://www.instagram.com/someone/");
+  await navItem.waitFor({ timeout: 15000 });
   await page.evaluate(() => {
+    window.__holdProfileFeed = false;
     window.__holdAlbumWrite = true;
+    window.__fileWrites = [];
+    const directory = {
+      requestPermission: async () => "granted",
+      getDirectoryHandle: async (name) => {
+        if (!name) throw new Error("Empty folder name");
+        return directory;
+      },
+      getFileHandle: async (name) => ({
+        createWritable: async () => ({
+          write: async () => {},
+          close: async () => {
+            if (window.__holdAlbumWrite) {
+              await new Promise((resolve) => {
+                window.__releaseAlbumWrite = resolve;
+              });
+            }
+            window.__fileWrites.push(name);
+          },
+        }),
+      }),
+    };
+    window.showDirectoryPicker = async () => directory;
   });
+  await navItem.click();
+  await page.getByRole("button", { name: "Download Whole Album" }).click();
+  await page.getByRole("button", { name: "Resume downloading?", exact: true }).waitFor({ timeout: 10000 });
+  check("revisiting the same profile after a reload still offers Resume downloading?", true);
   await page.getByRole("button", { name: "Resume downloading?", exact: true }).click();
   await page.waitForFunction(() => typeof window.__releaseAlbumWrite === "function");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
@@ -554,7 +587,7 @@ try {
   await page.getByRole("button", { name: "ReDownload", exact: true }).waitFor();
   const partialCheckpoint = await worker.evaluate(async () =>
     (await chrome.storage.local.get("resumeCursors")).resumeCursors.find(
-      (cursor) => cursor.collectionToken === "999_posts",
+      (cursor) => cursor.collectionToken === "someone_posts",
     ),
   );
   check(
@@ -575,9 +608,20 @@ try {
     await worker.evaluate(
       async () =>
         !(await chrome.storage.local.get("resumeCursors")).resumeCursors.some(
-          (cursor) => cursor.collectionToken === "999_posts",
+          (cursor) => cursor.collectionToken === "someone_posts",
         ),
     ),
+  );
+  check(
+    "a completed download does not keep offering resume",
+    (await page.getByRole("button", { name: "Resume downloading?", exact: true }).count()) === 0,
+  );
+  await page.locator("button.ant-modal-close").click();
+  await navItem.click();
+  await page.getByRole("button", { name: "Download Whole Album" }).click();
+  check(
+    "reopening a finished profile download does not offer resume",
+    (await page.getByRole("button", { name: "Resume downloading?", exact: true }).count()) === 0,
   );
   await page.locator("button.ant-modal-close").click();
 

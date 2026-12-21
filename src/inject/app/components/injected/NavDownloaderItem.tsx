@@ -77,6 +77,7 @@ function NavDownloaderItemContent() {
     modalRef.current?.show({
       view: ModalView.DOWNLOAD_ALBUM,
       collectionId: album.collectionId,
+      collectionAliases: album.collectionAliases,
       folderName: album.folderName,
       isUseQuantityControl: album.isProfile,
       fetchQuery: album.fetchQuery,

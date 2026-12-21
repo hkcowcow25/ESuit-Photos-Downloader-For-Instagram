@@ -5,7 +5,10 @@ import type { IgRouteContextValue } from "@/inject/app/ig/modules";
 
 afterEach(() => setCurrentProfileUser(null));
 
-const route = (name: string, extra: Partial<IgRouteContextValue> & { id?: string; username?: string; tab?: string } = {}): IgRouteContextValue => ({
+const route = (
+  name: string,
+  extra: Partial<IgRouteContextValue> & { id?: string; username?: string; tab?: string } = {},
+): IgRouteContextValue => ({
   rootView: { props: { id: extra.id, page_logging: { name } } },
   params: { username: extra.username, tab: extra.tab, ...extra.params },
 });
@@ -32,14 +35,20 @@ describe("getRouteUserId", () => {
 describe("resolveRouteAlbum", () => {
   it("treats the main profile tab as posts, including tab=posts", () => {
     const fromUndefinedTab = resolveRouteAlbum(route("profilePage", { id: "99", username: "someone" }), "/someone/");
-    expect(fromUndefinedTab).toMatchObject({ collectionId: "99_posts", folderName: "someone", isProfile: true });
+    expect(fromUndefinedTab).toMatchObject({
+      collectionId: "someone_posts",
+      collectionAliases: ["99_posts"],
+      folderName: "someone",
+      isProfile: true,
+    });
     expect(fromUndefinedTab.fetchQuery).toEqual(expect.any(Function));
 
     const fromPostsTab = resolveRouteAlbum(
       route("profilePage", { id: "99", username: "someone", tab: "posts" }),
       "/someone/",
     );
-    expect(fromPostsTab.collectionId).toBe("99_posts");
+    expect(fromPostsTab.collectionId).toBe("someone_posts");
+    expect(fromPostsTab.collectionAliases).toEqual(["99_posts"]);
     expect(fromPostsTab.fetchQuery).toEqual(expect.any(Function));
   });
 
@@ -49,10 +58,25 @@ describe("resolveRouteAlbum", () => {
     expect(album.fetchQuery).toEqual(expect.any(Function));
   });
 
-  it("uses the profile avatar hook's user id when the route has none", () => {
+  it("keeps the same resume key when a later visit learns the numeric user id", () => {
+    const firstVisit = resolveRouteAlbum(null, "/tsanghiusze/");
     setCurrentProfileUser({ id: "502", username: "tsanghiusze" });
-    const album = resolveRouteAlbum(null, "/tsanghiusze/reels/");
-    expect(album.collectionId).toBe("502_reels");
-    expect(album.isProfile).toBe(true);
+    const laterVisit = resolveRouteAlbum(null, "/tsanghiusze/reels/");
+    const postsAgain = resolveRouteAlbum(route("profilePage", { id: "502", username: "tsanghiusze" }), "/tsanghiusze/");
+
+    expect(firstVisit.collectionId).toBe("tsanghiusze_posts");
+    expect(postsAgain.collectionId).toBe(firstVisit.collectionId);
+    expect(postsAgain.collectionAliases).toEqual(["502_posts"]);
+    expect(laterVisit.collectionId).toBe("tsanghiusze_reels");
+    expect(laterVisit.collectionAliases).toEqual(["502_reels"]);
+    expect(laterVisit.isProfile).toBe(true);
+  });
+
+  it("does not reuse another profile's resume key", () => {
+    const alice = resolveRouteAlbum(route("profilePage", { id: "1", username: "alice" }), "/alice/");
+    const bob = resolveRouteAlbum(route("profilePage", { id: "2", username: "bob" }), "/bob/");
+    expect(alice.collectionId).toBe("alice_posts");
+    expect(bob.collectionId).toBe("bob_posts");
+    expect(alice.collectionId).not.toBe(bob.collectionId);
   });
 });

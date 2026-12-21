@@ -17,19 +17,21 @@ import { ViewLayout } from "../ViewLayout";
 interface AlbumFooterProps {
   step: DownloadStep;
   stopping: boolean;
+  scanComplete: boolean;
   resumeCursor: ResumeCursor | null;
   onStart(resumeFrom?: ResumeCursor): void;
   onStop(): void;
   onRestart(): void;
 }
 
-function AlbumFooter({ step, stopping, resumeCursor, onStart, onStop, onRestart }: AlbumFooterProps) {
+function AlbumFooter({ step, stopping, scanComplete, resumeCursor, onStart, onStop, onRestart }: AlbumFooterProps) {
   const { close } = useDownloaderModal();
   const closeButton = (
     <Button type="text" onClick={close}>
       Close
     </Button>
   );
+  const canResume = !!resumeCursor && !scanComplete;
 
   return (
     <Space size={12}>
@@ -37,7 +39,7 @@ function AlbumFooter({ step, stopping, resumeCursor, onStart, onStop, onRestart 
         <>
           {closeButton}
           <SelectFolderButton onStart={() => onStart()} />
-          <ResumeButton cursor={resumeCursor} onResume={onStart} />
+          <ResumeButton cursor={canResume ? resumeCursor : null} onResume={onStart} />
         </>
       )}
       {step === DownloadStep.DOWNLOADING && (
@@ -48,6 +50,7 @@ function AlbumFooter({ step, stopping, resumeCursor, onStart, onStop, onRestart 
       {step === DownloadStep.DONE && (
         <>
           {closeButton}
+          <ResumeButton cursor={canResume ? resumeCursor : null} onResume={onStart} />
           <Button onClick={onRestart}>ReDownload</Button>
         </>
       )}
@@ -58,12 +61,15 @@ function AlbumFooter({ step, stopping, resumeCursor, onStart, onStop, onRestart 
 /** Settings → progress → result flow for downloading a whole album. */
 export function DownloadAlbumView() {
   const session = useDownloadSessionStore();
-  const { step, downloadCount, stopRequested } = useDownloadSession();
+  const { step, downloadCount, stopRequested, scanComplete } = useDownloadSession();
   const activeRun = useRef(false);
   const { save } = useSettings();
-  const { collectionId } = useDownloaderModal();
+  const { collectionId, collectionAliases } = useDownloaderModal();
   const { modal } = App.useApp();
-  const { resumeCursor, saveProgress, clearProgress } = useResumeCursor(collectionId);
+  const { resumeCursor, saveProgress, clearProgress, refreshProgress } = useResumeCursor(
+    collectionId,
+    collectionAliases,
+  );
   const { run } = useAlbumDownload({ saveProgress, clearProgress });
 
   useEffect(() => {
@@ -75,6 +81,7 @@ export function DownloadAlbumView() {
     activeRun.current = true;
     void save();
     resetFilenameCounter();
+    session.reset();
     session.update({ stopRequested: false, step: DownloadStep.DOWNLOADING, resumedFrom: resumeFrom ?? null });
     run(resumeFrom?.lastCursor)
       .catch((error: unknown) => {
@@ -85,6 +92,7 @@ export function DownloadAlbumView() {
       .finally(() => {
         activeRun.current = false;
         session.update({ step: DownloadStep.DONE });
+        void refreshProgress();
       });
   };
 
@@ -92,6 +100,7 @@ export function DownloadAlbumView() {
     if (activeRun.current) return;
     resetFilenameCounter();
     session.reset();
+    void refreshProgress();
   };
 
   return (
@@ -100,6 +109,7 @@ export function DownloadAlbumView() {
         <AlbumFooter
           step={step}
           stopping={stopRequested}
+          scanComplete={scanComplete}
           resumeCursor={resumeCursor}
           onStart={start}
           onStop={() => session.update({ stopRequested: true })}

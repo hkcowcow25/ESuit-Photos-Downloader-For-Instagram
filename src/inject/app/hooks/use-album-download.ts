@@ -185,7 +185,10 @@ export function useAlbumDownload({ saveProgress, clearProgress }: ResumeHandlers
           if (!page.hasMore) {
             session.update({ scanComplete: true });
             await sleep(2_000);
-            if (!session.state.stopRequested) await clearProgress();
+            // The album finished; drop the checkpoint even if Stop landed
+            // during the success delay so a completed download is not offered
+            // as resumable.
+            await clearProgress();
             return;
           }
           if (!page.skipWaiting) {

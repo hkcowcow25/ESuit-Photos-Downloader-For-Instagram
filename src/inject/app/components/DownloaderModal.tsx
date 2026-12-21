@@ -33,6 +33,7 @@ function ModalBody({ request, onClose }: { request: ModalRequest; onClose(): voi
       open: true,
       close,
       collectionId: isAlbum ? request.collectionId || undefined : undefined,
+      collectionAliases: isAlbum ? request.collectionAliases : undefined,
       folderName: isAlbum ? request.folderName || undefined : undefined,
       isDark: isDarkMode(),
       fetchQuery: request.view === ModalView.OPTIONS ? null : (request.fetchQuery ?? null),

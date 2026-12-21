@@ -220,6 +220,57 @@ describe("album cancellation and resume", () => {
     expect(clearProgress).not.toHaveBeenCalled();
   });
 
+  it("keeps the checkpoint after a fetch error so the album can resume", async () => {
+    mocks.fetchQuery
+      .mockResolvedValueOnce(
+        page(["1", "2"], {
+          hasMore: true,
+          nextParams: { cursor: "next" },
+          cursorToSave: "rest:next",
+        }),
+      )
+      .mockRejectedValueOnce(new Error("HTTP 429 Too Many Requests"));
+    const work = useAlbumDownload({ saveProgress, clearProgress }).run();
+    const failed = expect(work).rejects.toThrow("HTTP 429 Too Many Requests");
+    await vi.runAllTimersAsync();
+    await failed;
+    expect(saveProgress.mock.calls).toEqual([
+      ["rest:", 0],
+      ["rest:next", 2],
+    ]);
+    expect(clearProgress).not.toHaveBeenCalled();
+    expect(session.state.scanComplete).toBe(false);
+
+    session = new DownloadSessionStore();
+    session.update({
+      stopRequested: false,
+      resumedFrom: {
+        collectionToken: "someone_posts",
+        lastCursor: "rest:next",
+        lastIndex: 2,
+        lastUpdateAt: 0,
+      },
+    });
+    mocks.session.mockReturnValue(session);
+    mocks.fetchQuery.mockResolvedValue(page(["3"], { replayCursor: "rest:next" }));
+    const resumed = useAlbumDownload({ saveProgress, clearProgress }).run("rest:next");
+    await vi.runAllTimersAsync();
+    await resumed;
+    expect(mocks.download.mock.calls.map((call) => call[0].item.id)).toEqual(["1", "2", "3"]);
+    expect(clearProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the checkpoint after a completed album even if Stop lands during the success delay", async () => {
+    mocks.fetchQuery.mockResolvedValue(page(["1"]));
+    const work = useAlbumDownload({ saveProgress, clearProgress }).run();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(session.state.scanComplete).toBe(true);
+    session.update({ stopRequested: true });
+    await vi.runAllTimersAsync();
+    await work;
+    expect(clearProgress).toHaveBeenCalledTimes(1);
+  });
+
   it("assigns distinct sequential indices under concurrency without counting failed items as downloaded", async () => {
     mocks.settings.mockReturnValue({ ...DEFAULT_SETTINGS, concurrentDownloads: 2, isFullSpeed: true });
     mocks.fetchQuery.mockResolvedValue(page(["1", "2"], { cursorToSave: "rest:next" }));
