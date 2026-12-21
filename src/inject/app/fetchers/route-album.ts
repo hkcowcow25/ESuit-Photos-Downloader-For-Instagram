@@ -17,11 +17,32 @@ import { fetchAllCollections, fetchOwnCollection, fetchOwnSavedPosts } from "./s
 export interface RouteAlbum {
   /** Identifies the album for resumable downloads; empty when resuming is not supported. */
   collectionId: string;
+  /**
+   * Older or alternate tokens for the same album, e.g. a numeric user id when
+   * the canonical key is the username. Looked up so a later visit still finds
+   * progress saved under a previous key.
+   */
+  collectionAliases?: string[];
   /** Folder used by "Gen-Folder" instead of each post's author. */
   folderName: string;
   fetchQuery: FetchQuery | null;
   /** Whether the fetch-quantity controls apply (profile pages). */
   isProfile: boolean;
+}
+
+/** Canonical resume key for a profile tab. Username stays stable across reloads. */
+export function profileCollectionId(username: string, tab: ProfileTab, id?: string): string {
+  return `${username || id || ""}_${tab}`;
+}
+
+/** Alternate keys that may already hold this profile's saved progress. */
+export function profileCollectionAliases(username: string, tab: ProfileTab, id?: string): string[] {
+  const canonical = profileCollectionId(username, tab, id);
+  return [
+    ...new Set(
+      [id ? `${id}_${tab}` : "", username ? `${username}_${tab}` : ""].filter((token) => token && token !== canonical),
+    ),
+  ];
 }
 
 async function resolveProfileTarget(username: string, id?: string): Promise<ProfileTarget> {
@@ -35,11 +56,10 @@ function profileAlbum(username: string, tab: ProfileTab, id?: string): RouteAlbu
   if (tab === "saved") {
     return { collectionId: "", folderName: "", fetchQuery: fetchAllCollections, isProfile: false };
   }
-  const key = id || username;
-  const fetch =
-    tab === "reels" ? fetchProfileReels : tab === "tagged" ? fetchProfileTagged : fetchProfilePosts;
+  const fetch = tab === "reels" ? fetchProfileReels : tab === "tagged" ? fetchProfileTagged : fetchProfilePosts;
   return {
-    collectionId: `${key}_${tab}`,
+    collectionId: profileCollectionId(username, tab, id),
+    collectionAliases: profileCollectionAliases(username, tab, id),
     folderName: username,
     isProfile: true,
     fetchQuery: async (context) => fetch(context, await resolveProfileTarget(username, id)),
@@ -86,7 +106,9 @@ export function resolveRouteAlbum(
   const id =
     getRouteUserId(route) ||
     (viewed && (!username || !viewed.username || viewed.username === username) ? viewed.id : undefined);
-  const tab: ProfileTab = fromPath?.tab ?? (params.tab === "reels" || params.tab === "tagged" || params.tab === "saved" ? params.tab : "posts");
+  const tab: ProfileTab =
+    fromPath?.tab ??
+    (params.tab === "reels" || params.tab === "tagged" || params.tab === "saved" ? params.tab : "posts");
 
   if ((isProfilePageName(pageName) || fromPath) && username) {
     return profileAlbum(username, tab, id);

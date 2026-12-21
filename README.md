@@ -15,8 +15,9 @@ picked one by one.
 - **HD Auto-Merge**: downloads the separate DASH video/audio streams and muxes them with Mediabunny and WebCodecs.
 - Filename templates (`-**username code**-_-**date**-` …) with a tag editor and presets, author
   folders and posts/reels/tagged/saved/highlights sub-folders, image re-encoding (jpg/png/webp).
-- Skip already-downloaded files, resume interrupted downloads, limit by count / days / date range,
-  concurrency, request delay and automatic pauses to avoid rate limits.
+- Skip already-downloaded files, resume interrupted downloads (after an error, a manual Stop, or
+  leaving and returning to the same profile), limit by count / days / date range, concurrency,
+  request delay and automatic pauses to avoid rate limits.
 
 ## Getting started
 
